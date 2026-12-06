@@ -1,7 +1,7 @@
 $(function() {
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co/rest/v1/';
   const SUPABASE_KEY = 'sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3';
-  const db = supabase.createClient(https://dcjbhtvgjtizwxgvncgi.supabase.co, sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3);
+  const db = supabase.createClient('https://dcjbhtvgjtizwxgvncgi.supabase.co', 'sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3');
   
   let allSongs = [];
   let clientGenre = 'Todos';
