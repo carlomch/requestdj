@@ -1,0 +1,229 @@
+$(function() {
+  const SUPABASE_URL = 'TU_SUPABASE_URL_AQUI';
+  const SUPABASE_KEY = 'TU_SUPABASE_ANON_KEY_AQUI';
+  const db = supabase.createClient(https://dcjbhtvgjtizwxgvncgi.supabase.co, sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3);
+
+  function esc(str) { 
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
+  }
+
+  function showToast(msg) {
+    const $t = $('#toast'); $t.text(msg).addClass('show');
+    clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
+  }
+
+  $('#btnLogin').on('click', function() {
+    const pass = $('#djPass').val();
+    if (pass === '1234' || pass === '') {
+      $('#view-dj-login').removeClass('active');
+      $('#view-dj-panel').addClass('active');
+      showToast('🔓 Acceso concedido');
+      loadRequests();
+      loadDashboard();
+      subscribeToChanges();
+    } else {
+      showToast('❌ PIN incorrecto');
+    }
+  });
+  $('#djPass').on('keypress', function(e) { if (e.which === 13) $('#btnLogin').click(); });
+
+  let djFilter = 'pending';
+  let allRequests = [];
+
+  async function loadRequests() {
+    const { data, error } = await db
+      .from('requests')
+      .select(`*, songs (title, artist, genre)`)
+      .order('created_at', { ascending: false });
+    if (!error) {
+      allRequests = data || [];
+      renderDJ();
+    }
+  }
+
+  function renderDJ() {
+    $('#statPending').text(allRequests.filter(r => r.status === 'pending').length);
+    $('#statPlayed').text(allRequests.filter(r => r.status === 'played').length);
+
+    const filtered = djFilter === 'all' ? allRequests : allRequests.filter(r => r.status === djFilter);
+    if (filtered.length === 0) {
+      $('#requestList').html('<li class="empty">Sin pedidos en esta categoría</li>');
+      return;
+    }
+
+    $('#requestList').html(filtered.map(r => {
+      const song = r.songs || { title: 'Desconocida', artist: 'Desconocido', genre: 'N/A' };
+      return `
+      <li class="song-item">
+        <div class="song-info">
+          <div class="song-title">${esc(song.title)}</div>
+          <div class="song-meta">${esc(song.artist)} · ${esc(song.genre)}</div>
+        </div>
+        <div class="actions">
+          ${r.status === 'pending' ? `
+            <button class="btn-play" data-id="${r.id}" data-act="played" title="Tocado">✓</button>
+            <button class="btn-reject" data-id="${r.id}" data-act="rejected" title="Rechazar">✕</button>
+          ` : `<span class="status-tag ${r.status}">${r.status === 'played' ? 'Tocado' : 'Rechazado'}</span>`}
+        </div>
+      </li>`;
+    }).join(''));
+  }
+
+  $('#djFilters').on('click', '.genre-btn', function() {
+    djFilter = $(this).data('f');
+    $('#djFilters .genre-btn').removeClass('active');
+    $(this).addClass('active');
+    renderDJ();
+  });
+
+  $('#requestList').on('click', 'button[data-act]', async function() {
+    const reqId = $(this).data('id');
+    const act = $(this).data('act');
+    const { error } = await db.from('requests').update({ status: act }).eq('id', reqId);
+    if (!error) {
+      showToast(act === 'played' ? '✓ Marcada como tocada' : '✕ Rechazada');
+      loadRequests();
+    }
+  });
+
+  function subscribeToChanges() {
+    db.channel('public:requests')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, payload => {
+        loadRequests();
+        if (payload.eventType === 'INSERT') showToast('🔔 ¡Nuevo pedido recibido!');
+      })
+      .subscribe();
+      
+    db.channel('public:missing')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'missing_requests' }, () => {
+        loadDashboard();
+        showToast('💡 ¡Nueva canción sugerida!');
+      })
+      .subscribe();
+  }
+
+  async function loadDashboard() {
+    const { data: allReqs } = await db.from('requests').select('*, songs(title, artist)');
+    if (allReqs) {
+      const counts = {};
+      allReqs.forEach(r => {
+        if (r.songs) {
+          const key = `${r.songs.title}||${r.songs.artist}`;
+          counts[key] = (counts[key] || 0) + 1;
+        }
+      });
+      const top = Object.entries(counts).sort((a,b) => b[1] - a[1]).slice(0, 5);
+      
+      $('#topSongsList').html(top.length ? top.map(([key, count]) => {
+        const [title, artist] = key.split('||');
+        return `<div class="rank-item"><div class="rank-info"><div class="rank-title">${esc(title)}</div><div class="rank-artist">${esc(artist)}</div></div><div class="rank-count">${count} 🔥</div></div>`;
+      }).join('') : '<p class="empty" style="padding:10px;">Aún no hay pedidos.</p>');
+    }
+
+    const { data: missing } = await db.from('missing_requests').select('*').order('created_at', { ascending: false });
+    if (missing) {
+      $('#missingList').html(missing.length ? missing.map(m => `
+        <div class="rank-item">
+          <div class="rank-info">
+            <div class="rank-title">${esc(m.title)}</div>
+            <div class="rank-artist">${esc(m.artist)}</div>
+          </div>
+          <button class="btn-play" onclick="addMissingToCatalog('${m.id}', '${esc(m.title)}', '${esc(m.artist)}')" title="Agregar al catálogo" style="width:32px; height:32px; font-size:14px;">+</button>
+        </div>
+      `).join('') : '<p class="empty" style="padding:10px;">Sin sugerencias nuevas.</p>');
+    }
+  }
+
+  window.addMissingToCatalog = async function(id, title, artist) {
+    const { error } = await db.from('songs').insert([{ title, artist, genre: 'Por Clasificar' }]);
+    if (!error) {
+      await db.from('missing_requests').delete().eq('id', id);
+      showToast('✓ Agregada a "Por Clasificar"');
+      loadDashboard();
+    }
+  };
+
+  $('#txtFiles').on('change', async function(e) {
+    const files = e.target.files; 
+    if (!files || files.length === 0) return;
+    
+    $('#importStatus').text('Procesando archivos…');
+    $(this).prop('disabled', true);
+
+    let totalInserted = 0, totalSkipped = 0;
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          const genreName = file.name.replace(/\.txt$/i, '').trim();
+          const lines = ev.target.result.split(/\r?\n/);
+          
+          const { data: existingSongs } = await db
+            .from('songs')
+            .select('title, artist')
+            .eq('genre', genreName);
+            
+          const existingSet = new Set(
+            (existingSongs || []).map(s => `${s.artist.toLowerCase()}|${s.title.toLowerCase()}`)
+          );
+
+          let songsToInsert = [];
+          lines.forEach((line) => {
+            const cleanLine = line.trim();
+            if (!cleanLine) return;
+
+            let artist = 'Desconocido', title = cleanLine;
+            const parts = cleanLine.split(' - ');
+            if (parts.length >= 2) {
+              artist = parts[0].trim();
+              title = parts.slice(1).join(' - ').trim(); 
+            }
+
+            const songKey = `${artist.toLowerCase()}|${title.toLowerCase()}`;
+            if (!existingSet.has(songKey)) {
+              songsToInsert.push({ title, artist, genre: genreName });
+              existingSet.add(songKey);
+            } else {
+              totalSkipped++;
+            }
+          });
+
+          if (songsToInsert.length > 0) {
+            const { error } = await db.from('songs').insert(songsToInsert);
+            if (!error) totalInserted += songsToInsert.length;
+          }
+          resolve();
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    $('#importStatus').text(`✓ ${totalInserted} agregadas, ${totalSkipped} ya existían`);
+    showToast(`✓ Importación completa`);
+    $(this).val('');
+    $(this).prop('disabled', false); 
+  });
+
+  $('#resetRequestsBtn').on('click', async function() {
+    if (!confirm('¿Iniciar un nuevo evento? Se borrarán todos los pedidos actuales, pero las canciones se mantienen.')) return;
+    const { error } = await db.from('requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (!error) {
+      showToast('🎉 ¡Nuevo evento iniciado!');
+      loadRequests();
+      loadDashboard();
+    }
+  });
+
+  $('#resetBtn').on('click', async function() {
+    if (!confirm('⚠️ PELIGRO: ¿Borrar TODAS las canciones, pedidos y sugerencias?')) return;
+    await db.from('requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    await db.from('missing_requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    await db.from('songs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    showToast('Base de datos limpia');
+    $('#importStatus').text('');
+    loadRequests();
+    loadDashboard();
+  });
+});
