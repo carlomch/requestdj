@@ -1,7 +1,7 @@
 $(function() {
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co/rest/v1/';
   const SUPABASE_KEY = 'sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3';
-  const db = supabase.createClient(https://dcjbhtvgjtizwxgvncgi.supabase.co, sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3);
+  const db = supabase.createClient('https://dcjbhtvgjtizwxgvncgi.supabase.co', 'sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3');
 
   function esc(str) { 
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
