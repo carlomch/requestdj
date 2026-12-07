@@ -1,6 +1,6 @@
 $(function() {
-  const SUPABASE_URL = 'https://dcjbhtvgjtzbwxgvncgi.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_q8eSY898hf4cHDuQXEXERg_luEjhHe3';
+  const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanR6Ynd4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE2OTg4MjU2MDAsImV4cCI6MjAxNDQwMTYwMH0.wDummyKeyForNow'; // ⚠️ Reemplaza esto con tu anon key real
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   function esc(str) { 
