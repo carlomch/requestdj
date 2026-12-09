@@ -2,14 +2,13 @@ $(function() {
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0';
   
-  // Inicializamos Supabase para el tiempo real
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   
   let allSongs = [];
   let requestsMap = {}; 
   let clientGenre = 'Todos';
   let clientQuery = '';
-  let isAcceptingRequests = true; // Estado del switch
+  let isAcceptingRequests = true;
 
   function esc(str) { 
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
@@ -20,23 +19,20 @@ $(function() {
     clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
   }
 
-  // 1. Cargar el estado del evento (abierto/cerrado)
   async function loadEventStatus() {
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?key=eq.accepting_requests&select=value`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests?title=eq.__SYSTEM_CLOSED__&select=id`, {
         headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
       });
       const data = await res.json();
-      if (data && data.length > 0) {
-        isAcceptingRequests = data[0].value === 'true';
-        renderClient(); 
-      }
+      // Si la data está vacía, el evento está abierto
+      isAcceptingRequests = data.length === 0;
+      renderClient(); 
     } catch (error) {
       console.error('Error settings:', error);
     }
   }
 
-  // 2. Cargar canciones
   async function loadSongs() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/songs?select=*&order=title`, {
@@ -54,7 +50,6 @@ $(function() {
     }
   }
 
-  // 3. Cargar historial de pedidos (para contadores y estados)
   async function loadUserRequests() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/requests?select=song_id,status,created_at&order=created_at.asc`, {
@@ -69,7 +64,7 @@ $(function() {
             requestsMap[r.song_id] = { count: 0, status: r.status };
           }
           requestsMap[r.song_id].count++;
-          requestsMap[r.song_id].status = r.status; // El último estado prevalece
+          requestsMap[r.song_id].status = r.status;
         });
       }
       renderClient();
@@ -78,15 +73,14 @@ $(function() {
     }
   }
 
-  // 4. Escuchar en tiempo real si el DJ cierra los pedidos
+  // Escuchar el switch del DJ en tiempo real
   function subscribeToSettings() {
-    sb.channel('public:settings')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, payload => {
-        if (payload.new.key === 'accepting_requests') {
-          isAcceptingRequests = payload.new.value === 'true';
-          renderClient();
-          if (!isAcceptingRequests) showToast('El DJ ha cerrado los pedidos.');
-        }
+    sb.channel('public:missing_requests')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_requests' }, payload => {
+         if (payload.new?.title === '__SYSTEM_CLOSED__' || payload.old?.title === '__SYSTEM_CLOSED__') {
+            loadEventStatus();
+            if (payload.eventType === 'INSERT') showToast('El DJ ha cerrado los pedidos.');
+         }
       })
       .subscribe();
   }
@@ -126,11 +120,10 @@ $(function() {
           disabled = 'disabled';
         } else if (reqInfo.status === 'played') {
           btnText = 'Tocada (Pedir)';
-          btnClass += ' played'; 
+          btnClass += ' played';
         }
       }
 
-      // Lógica visual si el DJ cerró los pedidos
       if (!isAcceptingRequests && !reqInfo) {
         btnText = 'Cerrado';
         btnClass += ' sent';
@@ -160,7 +153,6 @@ $(function() {
   $('#genres').on('click', '.genre-btn', function() { clientGenre = $(this).data('g'); renderClient(); });
   $('#search').on('input', function() { clientQuery = $(this).val(); renderClient(); });
 
-  // 5. Enviar pedido
   $('#songList').on('click', '.request-btn', async function() {
     if ($(this).prop('disabled')) return;
     
@@ -195,7 +187,6 @@ $(function() {
     }
   });
 
-  // Inicializar todo
   loadEventStatus();
   loadSongs();
   loadUserRequests();
