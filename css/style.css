@@ -78,13 +78,7 @@ body {
 .status-tag.played { background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.3); }
 .status-tag.rejected { background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.3); }
 
-/* Agrupación de botones de administración */
-.admin-actions {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 20px 16px;
-  margin-top: 10px;
-  border-top: 1px solid var(--border);
-}
+.admin-actions { display: flex; flex-direction: column; gap: 10px; padding: 20px 16px; margin-top: 10px; border-top: 1px solid var(--border); }
 .import-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 18px; border-radius: 12px; background: var(--elevated); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); transition: background .2s; width: 100%; }
 .import-btn:hover { background: #252540; }
 #importStatus { font-size: 12px; color: var(--muted); text-align: center; margin-top: 5px; }
@@ -111,3 +105,15 @@ body {
 .rank-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rank-artist { font-size: 11px; color: var(--muted); }
 .rank-count { font-size: 12px; font-weight: 800; background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* ESTILOS DEL SWITCH */
+.toggle-container { display: flex; align-items: center; gap: 8px; }
+.toggle-label { font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
+.switch { position: relative; display: inline-block; width: 46px; height: 24px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--elevated); transition: .4s; border: 1px solid var(--border); }
+.slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: var(--muted); transition: .4s; }
+input:checked + .slider { background: var(--gradient); border-color: transparent; }
+input:checked + .slider:before { transform: translateX(22px); background-color: #fff; }
+.slider.round { border-radius: 34px; }
+.slider.round:before { border-radius: 50%; }
