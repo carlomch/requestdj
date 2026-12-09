@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Request by dj murga · Panel</title>
+  <title>Request by DJ MURGA · Panel</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -33,13 +33,21 @@
          <div class="live-dot"></div>
          <h1 style="font-size: 18px; font-weight: 800;">LIVE PANEL</h1>
       </div>
+      
+      <!-- SWITCH DE PEDIDOS -->
+      <div class="toggle-container">
+        <span class="toggle-label">Pedidos</span>
+        <label class="switch">
+          <input type="checkbox" id="requestSwitch" checked>
+          <span class="slider round"></span>
+        </label>
+      </div>
+
       <a href="index.html" class="btn-logout">Salir</a>
     </header>
 
-    <!-- 1. Pedidos (Acción principal arriba) -->
     <ul class="song-list" id="requestList"></ul>
 
-    <!-- 2. Filtros (Tags) -->
     <div class="genres" id="djFilters" style="padding-top: 16px;">
       <button class="genre-btn active" data-f="pending">Pendientes</button>
       <button class="genre-btn" data-f="played">Tocados</button>
@@ -47,19 +55,16 @@
       <button class="genre-btn" data-f="all">Todos</button>
     </div>
 
-    <!-- 3. Dashboard Top 5 -->
     <div class="dashboard-card">
       <div class="dashboard-title">🔥 Top 5 (Histórico de Pedidos)</div>
       <div id="topSongsList"></div>
     </div>
 
-    <!-- 4. Cards de estadísticas al final -->
     <div class="stats">
       <div class="stat"><div class="stat-value" id="statPending">0</div><div class="stat-label">Pendientes</div></div>
       <div class="stat"><div class="stat-value" id="statPlayed">0</div><div class="stat-label">Tocados</div></div>
     </div>
 
-    <!-- 5. Accionables agrupados -->
     <section class="admin-actions">
       <label class="import-btn">
         📥 Importar Lista (.txt)
