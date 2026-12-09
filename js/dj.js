@@ -1,8 +1,10 @@
 $(function() {
-  // ⚠️ PEGA TU LLAVE LEGACY AQUÍ (la misma que en app.js)
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0';
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // ⚠️ AQUÍ ESTÁ TU CLAVE MAESTRA
+  const DJ_PASS = 'cmurga311'; 
 
   function esc(str) { 
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
@@ -15,7 +17,7 @@ $(function() {
 
   $('#btnLogin').on('click', function() {
     const pass = $('#djPass').val();
-    if (pass === 'cmurga311') {
+    if (pass === DJ_PASS) {
       $('#view-dj-login').removeClass('active');
       $('#view-dj-panel').addClass('active');
       showToast('🔓 Acceso concedido');
@@ -94,13 +96,6 @@ $(function() {
         if (payload.eventType === 'INSERT') showToast('🔔 ¡Nuevo pedido recibido!');
       })
       .subscribe();
-      
-    db.channel('public:missing')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'missing_requests' }, () => {
-        loadDashboard();
-        showToast('💡 ¡Nueva canción sugerida!');
-      })
-      .subscribe();
   }
 
   async function loadDashboard() {
@@ -120,29 +115,7 @@ $(function() {
         return `<div class="rank-item"><div class="rank-info"><div class="rank-title">${esc(title)}</div><div class="rank-artist">${esc(artist)}</div></div><div class="rank-count">${count} 🔥</div></div>`;
       }).join('') : '<p class="empty" style="padding:10px;">Aún no hay pedidos.</p>');
     }
-
-    const { data: missing } = await db.from('missing_requests').select('*').order('created_at', { ascending: false });
-    if (missing) {
-      $('#missingList').html(missing.length ? missing.map(m => `
-        <div class="rank-item">
-          <div class="rank-info">
-            <div class="rank-title">${esc(m.title)}</div>
-            <div class="rank-artist">${esc(m.artist)}</div>
-          </div>
-          <button class="btn-play" onclick="addMissingToCatalog('${m.id}', '${esc(m.title)}', '${esc(m.artist)}')" title="Agregar al catálogo" style="width:32px; height:32px; font-size:14px;">+</button>
-        </div>
-      `).join('') : '<p class="empty" style="padding:10px;">Sin sugerencias nuevas.</p>');
-    }
   }
-
-  window.addMissingToCatalog = async function(id, title, artist) {
-    const { error } = await db.from('songs').insert([{ title, artist, genre: 'Por Clasificar' }]);
-    if (!error) {
-      await db.from('missing_requests').delete().eq('id', id);
-      showToast('✓ Agregada a "Por Clasificar"');
-      loadDashboard();
-    }
-  };
 
   $('#txtFiles').on('change', async function(e) {
     const files = e.target.files; 
@@ -217,10 +190,16 @@ $(function() {
     }
   });
 
+  // BORRAR BD CON DOBLE CONFIRMACIÓN
   $('#resetBtn').on('click', async function() {
-    if (!confirm('⚠️ PELIGRO: ¿Borrar TODAS las canciones, pedidos y sugerencias?')) return;
+    const pass = prompt('⚠️ PELIGRO: Ingresa tu clave de DJ para confirmar que quieres borrar TODA la base de datos:');
+    
+    if (pass !== DJ_PASS) {
+      if (pass !== null) showToast('❌ Clave incorrecta. No se borró nada.');
+      return;
+    }
+
     await db.from('requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await db.from('missing_requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
     await db.from('songs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
     showToast('Base de datos limpia');
     $('#importStatus').text('');
