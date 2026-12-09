@@ -3,7 +3,6 @@ $(function() {
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0';
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // ⚠️ TU CLAVE MAESTRA
   const DJ_PASS = 'cmurga311'; 
 
   function esc(str) { 
@@ -21,7 +20,7 @@ $(function() {
       $('#view-dj-login').removeClass('active');
       $('#view-dj-panel').addClass('active');
       showToast('🔓 Acceso concedido');
-      loadSettings();
+      loadSwitchState();
       loadRequests();
       loadDashboard();
       subscribeToChanges();
@@ -31,25 +30,24 @@ $(function() {
   });
   $('#djPass').on('keypress', function(e) { if (e.which === 13) $('#btnLogin').click(); });
 
-  // --- LOGICA DEL SWITCH DE PEDIDOS ---
-  async function loadSettings() {
-    const { data } = await db.from('settings').select('*').eq('key', 'accepting_requests').single();
-    if (data) {
-      $('#requestSwitch').prop('checked', data.value === 'true');
-    }
+  // --- LOGICA DEL SWITCH (Usando tabla existente) ---
+  async function loadSwitchState() {
+    const { data } = await db.from('missing_requests').select('*').eq('title', '__SYSTEM_CLOSED__');
+    // Si NO existe el registro, el switch está encendido (true)
+    $('#requestSwitch').prop('checked', !data || data.length === 0);
   }
 
   $('#requestSwitch').on('change', async function() {
     const isActive = $(this).is(':checked');
-    const val = isActive ? 'true' : 'false';
     
-    const { error } = await db.from('settings').update({ value: val }).eq('key', 'accepting_requests');
-    
-    if (!error) {
-      showToast(isActive ? '✅ Pedidos abiertos' : '🚫 Pedidos cerrados');
+    if (isActive) {
+      // Encendido: Borramos el bloqueo
+      await db.from('missing_requests').delete().eq('title', '__SYSTEM_CLOSED__');
+      showToast('✅ Pedidos abiertos');
     } else {
-      showToast('❌ Error al cambiar estado');
-      $(this).prop('checked', !isActive); // Revertir si falla
+      // Apagado: Insertamos el bloqueo
+      await db.from('missing_requests').insert([{ title: '__SYSTEM_CLOSED__', artist: 'SYSTEM' }]);
+      showToast('🚫 Pedidos cerrados');
     }
   });
 
@@ -120,6 +118,14 @@ $(function() {
         if (payload.eventType === 'INSERT') showToast('🔔 ¡Nuevo pedido recibido!');
       })
       .subscribe();
+
+    // Escuchar si por alguna razón el switch cambia desde otro lado
+    db.channel('public:missing_requests')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_requests' }, payload => {
+        if (payload.new?.title === '__SYSTEM_CLOSED__' || payload.old?.title === '__SYSTEM_CLOSED__') {
+           loadSwitchState();
+        }
+      }).subscribe();
   }
 
   async function loadDashboard() {
@@ -214,7 +220,6 @@ $(function() {
     }
   });
 
-  // Borrar todo (Doble confirmación)
   $('#resetBtn').on('click', async function() {
     const pass = prompt('⚠️ PELIGRO: Ingresa tu clave de DJ para confirmar que quieres borrar TODA la base de datos:');
     
