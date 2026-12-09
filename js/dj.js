@@ -15,7 +15,7 @@ $(function() {
 
   $('#btnLogin').on('click', function() {
     const pass = $('#djPass').val();
-    if (pass === '1234' || pass === '') {
+    if (pass === 'cmurga311') {
       $('#view-dj-login').removeClass('active');
       $('#view-dj-panel').addClass('active');
       showToast('🔓 Acceso concedido');
