@@ -8,7 +8,7 @@ $(function() {
   let requestsMap = {}; 
   let clientGenre = 'Todos';
   let clientQuery = '';
-  let isAcceptingRequests = true;
+  let isAcceptingRequests = true; 
 
   function esc(str) { 
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
@@ -19,15 +19,22 @@ $(function() {
     clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
   }
 
+  // Verifica el estado actual del evento
   async function loadEventStatus() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests?title=eq.__SYSTEM_CLOSED__&select=id`, {
         headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
       });
       const data = await res.json();
-      // Si la data está vacía, el evento está abierto
-      isAcceptingRequests = data.length === 0;
-      renderClient(); 
+      const newState = data.length === 0;
+      
+      // Si el estado cambió (de abierto a cerrado o viceversa), mostramos un aviso
+      if (isAcceptingRequests !== newState) {
+        isAcceptingRequests = newState;
+        if (!isAcceptingRequests) showToast('🚫 El DJ ha cerrado los pedidos.');
+        else showToast('✅ El DJ ha abierto los pedidos.');
+        renderClient(); 
+      }
     } catch (error) {
       console.error('Error settings:', error);
     }
@@ -73,14 +80,12 @@ $(function() {
     }
   }
 
-  // Escuchar el switch del DJ en tiempo real
+  // Escuchar al DJ en tiempo real (abrir/cerrar)
   function subscribeToSettings() {
     sb.channel('public:missing_requests')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_requests' }, payload => {
-         if (payload.new?.title === '__SYSTEM_CLOSED__' || payload.old?.title === '__SYSTEM_CLOSED__') {
-            loadEventStatus();
-            if (payload.eventType === 'INSERT') showToast('El DJ ha cerrado los pedidos.');
-         }
+         // Al recibir CUALQUIER cambio, verificamos el estado de nuevo
+         loadEventStatus();
       })
       .subscribe();
   }
