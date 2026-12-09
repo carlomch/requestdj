@@ -1,8 +1,6 @@
 $(function() {
-  // ⚠️ PEGA TU LLAVE LEGACY AQUÍ (la que empieza con eyJ)
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co';
-  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0'; 
-  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0'
   
   let allSongs = [];
   let clientGenre = 'Todos';
@@ -18,22 +16,41 @@ $(function() {
     clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
   }
 
+  // NUEVA FORMA DE CONECTAR: Fetch directo (más estable)
   async function loadSongs() {
-    const { data, error } = await db.from('songs').select('*').order('title');
-    if (error) { 
-      showToast('❌ Error de conexión a la base de datos'); 
-      console.error(error); 
-      return; 
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/songs?select=*&order=title`, {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Error');
+      
+      allSongs = data || [];
+      renderGenres();
+      renderClient();
+    } catch (error) {
+      showToast('❌ Error: ' + error.message);
+      console.error(error);
     }
-    allSongs = data || [];
-    renderGenres();
-    renderClient();
   }
 
   async function loadUserRequests() {
-    const { data } = await db.from('requests').select('song_id').in('status', ['pending', 'played']);
-    if (data) data.forEach(r => sentThisSession.add(r.song_id));
-    renderClient();
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/requests?select=song_id&status=in.(pending,played)`, {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        }
+      });
+      const data = await res.json();
+      if (data) data.forEach(r => sentThisSession.add(r.song_id));
+      renderClient();
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   function renderGenres() {
@@ -77,15 +94,27 @@ $(function() {
     const id = $(this).data('id');
     $(this).prop('disabled', true).text('Enviando...');
 
-    const { error } = await db.from('requests').insert([{ song_id: id, status: 'pending' }]);
-    if (error) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/requests`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ song_id: id, status: 'pending' })
+      });
+
+      if (!res.ok) throw new Error('Error al enviar');
+
+      sentThisSession.add(id);
+      $(this).addClass('sent').text('✓ Pedida');
+      showToast('¡Pedido enviado! 🎶');
+    } catch (error) {
       showToast('❌ Error al enviar pedido');
       $(this).prop('disabled', false).text('Pedir');
-      return;
     }
-    sentThisSession.add(id);
-    $(this).addClass('sent').text('✓ Pedida');
-    showToast('¡Pedido enviado! 🎶');
   });
 
   $('#btnSuggest').on('click', () => $('#modalSuggest').addClass('active'));
@@ -97,15 +126,27 @@ $(function() {
     if (!title) { showToast('Escribe el nombre de la canción'); return; }
 
     $(this).prop('disabled', true).text('Enviando...');
-    const { error } = await db.from('missing_requests').insert([{ title, artist }]);
+    
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ title, artist })
+      });
 
-    if (error) {
-      showToast('❌ Error al enviar sugerencia');
-    } else {
+      if (!res.ok) throw new Error('Error');
+
       showToast('¡Sugerencia enviada! El DJ la verá 👀');
       $('#modalSuggest').removeClass('active');
       $('#suggestTitle').val('');
       $('#suggestArtist').val('');
+    } catch (error) {
+      showToast('❌ Error al enviar sugerencia');
     }
     $(this).prop('disabled', false).text('Enviar');
   });
