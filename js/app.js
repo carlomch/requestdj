@@ -2,10 +2,14 @@ $(function() {
   const SUPABASE_URL = 'https://dcjbhtvgjtizwxgvncgi.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjamJodHZnanRpend4Z3ZuY2dpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MTk3MDksImV4cCI6MjExMjA5NTcwOX0.3hx_2B8hc7Q52TJb29c8hEFlhitDvYJYduH9Qu6xin0';
   
+  // Inicializamos Supabase para el tiempo real
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  
   let allSongs = [];
   let requestsMap = {}; 
   let clientGenre = 'Todos';
   let clientQuery = '';
+  let isAcceptingRequests = true; // Estado del switch
 
   function esc(str) { 
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); 
@@ -16,6 +20,23 @@ $(function() {
     clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
   }
 
+  // 1. Cargar el estado del evento (abierto/cerrado)
+  async function loadEventStatus() {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?key=eq.accepting_requests&select=value`, {
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+      });
+      const data = await res.json();
+      if (data && data.length > 0) {
+        isAcceptingRequests = data[0].value === 'true';
+        renderClient(); 
+      }
+    } catch (error) {
+      console.error('Error settings:', error);
+    }
+  }
+
+  // 2. Cargar canciones
   async function loadSongs() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/songs?select=*&order=title`, {
@@ -33,6 +54,7 @@ $(function() {
     }
   }
 
+  // 3. Cargar historial de pedidos (para contadores y estados)
   async function loadUserRequests() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/requests?select=song_id,status,created_at&order=created_at.asc`, {
@@ -56,13 +78,22 @@ $(function() {
     }
   }
 
+  // 4. Escuchar en tiempo real si el DJ cierra los pedidos
+  function subscribeToSettings() {
+    sb.channel('public:settings')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, payload => {
+        if (payload.new.key === 'accepting_requests') {
+          isAcceptingRequests = payload.new.value === 'true';
+          renderClient();
+          if (!isAcceptingRequests) showToast('El DJ ha cerrado los pedidos.');
+        }
+      })
+      .subscribe();
+  }
+
   function renderGenres() {
     let genres = allSongs.length > 0 ? ['Todos', ...new Set(allSongs.map(s => s.genre))] : ['Todos'];
-    
-    // ✨ EL CAMBIO ESTÁ AQUÍ: Filtramos para que no aparezca "Por Clasificar"
     genres = genres.filter(g => g !== 'Por Clasificar');
-
-    // Si por alguna razón el filtro actual era ese, lo devolvemos a "Todos"
     if (clientGenre === 'Por Clasificar') clientGenre = 'Todos';
 
     $('#genres').html(genres.map(g => 
@@ -72,8 +103,6 @@ $(function() {
 
   function renderClient() {
     const q = clientQuery.toLowerCase();
-    
-    // Filtramos las canciones (también ocultamos las que sean de "Por Clasificar" si estás en "Todos")
     const filtered = allSongs.filter(s => {
       const okGenre = clientGenre === 'Todos' ? s.genre !== 'Por Clasificar' : s.genre === clientGenre;
       const okQ = !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q);
@@ -97,8 +126,19 @@ $(function() {
           disabled = 'disabled';
         } else if (reqInfo.status === 'played') {
           btnText = 'Tocada (Pedir)';
-          btnClass += ' played';
+          btnClass += ' played'; 
         }
+      }
+
+      // Lógica visual si el DJ cerró los pedidos
+      if (!isAcceptingRequests && !reqInfo) {
+        btnText = 'Cerrado';
+        btnClass += ' sent';
+        disabled = 'disabled';
+      } else if (!isAcceptingRequests && reqInfo && reqInfo.status === 'played' && reqInfo.count < 3) {
+        btnText = 'Tocada';
+        btnClass += ' played';
+        disabled = 'disabled';
       }
 
       return `
@@ -120,8 +160,15 @@ $(function() {
   $('#genres').on('click', '.genre-btn', function() { clientGenre = $(this).data('g'); renderClient(); });
   $('#search').on('input', function() { clientQuery = $(this).val(); renderClient(); });
 
+  // 5. Enviar pedido
   $('#songList').on('click', '.request-btn', async function() {
     if ($(this).prop('disabled')) return;
+    
+    if (!isAcceptingRequests) {
+       showToast('Los pedidos están cerrados.');
+       return;
+    }
+
     const id = $(this).data('id');
     const originalText = $(this).text();
     $(this).prop('disabled', true).text('Enviando...');
@@ -148,6 +195,9 @@ $(function() {
     }
   });
 
+  // Inicializar todo
+  loadEventStatus();
   loadSongs();
   loadUserRequests();
+  subscribeToSettings();
 });
