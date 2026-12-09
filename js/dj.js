@@ -30,24 +30,52 @@ $(function() {
   });
   $('#djPass').on('keypress', function(e) { if (e.which === 13) $('#btnLogin').click(); });
 
-  // --- LOGICA DEL SWITCH (Usando tabla existente) ---
+  // --- LOGICA DEL SWITCH USANDO FETCH ---
   async function loadSwitchState() {
-    const { data } = await db.from('missing_requests').select('*').eq('title', '__SYSTEM_CLOSED__');
-    // Si NO existe el registro, el switch está encendido (true)
-    $('#requestSwitch').prop('checked', !data || data.length === 0);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests?title=eq.__SYSTEM_CLOSED__&select=id`, {
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+      });
+      const data = await res.json();
+      $('#requestSwitch').prop('checked', data.length === 0);
+    } catch (e) { console.error(e); }
   }
 
   $('#requestSwitch').on('change', async function() {
     const isActive = $(this).is(':checked');
+    const originalState = !isActive; 
     
-    if (isActive) {
-      // Encendido: Borramos el bloqueo
-      await db.from('missing_requests').delete().eq('title', '__SYSTEM_CLOSED__');
-      showToast('✅ Pedidos abiertos');
-    } else {
-      // Apagado: Insertamos el bloqueo
-      await db.from('missing_requests').insert([{ title: '__SYSTEM_CLOSED__', artist: 'SYSTEM' }]);
-      showToast('🚫 Pedidos cerrados');
+    $(this).prop('disabled', true);
+
+    try {
+      if (isActive) {
+        // Abrir: borrar el bloqueo
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests?title=eq.__SYSTEM_CLOSED__`, {
+          method: 'DELETE',
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        });
+        if (!res.ok) throw new Error('Error');
+        showToast('✅ Pedidos abiertos');
+      } else {
+        // Cerrar: insertar el bloqueo
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests`, {
+          method: 'POST',
+          headers: { 
+            'apikey': SUPABASE_KEY, 
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+          },
+          body: JSON.stringify({ title: '__SYSTEM_CLOSED__', artist: 'SYSTEM' })
+        });
+        if (!res.ok) throw new Error('Error');
+        showToast('🚫 Pedidos cerrados');
+      }
+    } catch (error) {
+      showToast('❌ Error al cambiar estado');
+      $(this).prop('checked', originalState); 
+    } finally {
+      $(this).prop('disabled', false);
     }
   });
 
@@ -119,7 +147,6 @@ $(function() {
       })
       .subscribe();
 
-    // Escuchar si por alguna razón el switch cambia desde otro lado
     db.channel('public:missing_requests')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_requests' }, payload => {
         if (payload.new?.title === '__SYSTEM_CLOSED__' || payload.old?.title === '__SYSTEM_CLOSED__') {
