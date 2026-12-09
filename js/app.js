@@ -35,7 +35,6 @@ $(function() {
 
   async function loadUserRequests() {
     try {
-      // Traemos los pedidos ordenados por fecha para saber el estado más reciente
       const res = await fetch(`${SUPABASE_URL}/rest/v1/requests?select=song_id,status,created_at&order=created_at.asc`, {
         headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
       });
@@ -48,7 +47,7 @@ $(function() {
             requestsMap[r.song_id] = { count: 0, status: r.status };
           }
           requestsMap[r.song_id].count++;
-          requestsMap[r.song_id].status = r.status; // El último estado registrado prevalece
+          requestsMap[r.song_id].status = r.status; // El último estado prevalece
         });
       }
       renderClient();
@@ -58,7 +57,14 @@ $(function() {
   }
 
   function renderGenres() {
-    const genres = allSongs.length > 0 ? ['Todos', ...new Set(allSongs.map(s => s.genre))] : ['Todos'];
+    let genres = allSongs.length > 0 ? ['Todos', ...new Set(allSongs.map(s => s.genre))] : ['Todos'];
+    
+    // ✨ EL CAMBIO ESTÁ AQUÍ: Filtramos para que no aparezca "Por Clasificar"
+    genres = genres.filter(g => g !== 'Por Clasificar');
+
+    // Si por alguna razón el filtro actual era ese, lo devolvemos a "Todos"
+    if (clientGenre === 'Por Clasificar') clientGenre = 'Todos';
+
     $('#genres').html(genres.map(g => 
       `<button class="genre-btn ${g === clientGenre ? 'active' : ''}" data-g="${esc(g)}">${esc(g)}</button>`
     ).join(''));
@@ -66,8 +72,10 @@ $(function() {
 
   function renderClient() {
     const q = clientQuery.toLowerCase();
+    
+    // Filtramos las canciones (también ocultamos las que sean de "Por Clasificar" si estás en "Todos")
     const filtered = allSongs.filter(s => {
-      const okGenre = clientGenre === 'Todos' || s.genre === clientGenre;
+      const okGenre = clientGenre === 'Todos' ? s.genre !== 'Por Clasificar' : s.genre === clientGenre;
       const okQ = !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q);
       return okGenre && okQ;
     });
@@ -89,7 +97,7 @@ $(function() {
           disabled = 'disabled';
         } else if (reqInfo.status === 'played') {
           btnText = 'Tocada (Pedir)';
-          btnClass += ' played'; // Botón verde para indicar que ya sonó
+          btnClass += ' played';
         }
       }
 
@@ -133,7 +141,7 @@ $(function() {
       if (!res.ok) throw new Error('Error al enviar');
 
       showToast('¡Pedido enviado! 🎶');
-      loadUserRequests(); // Recargamos para actualizar contadores y botones
+      loadUserRequests();
     } catch (error) {
       showToast('❌ Error al enviar pedido');
       $(this).prop('disabled', false).text(originalText);
