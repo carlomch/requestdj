@@ -19,7 +19,7 @@ $(function() {
     clearTimeout(window._tid); window._tid = setTimeout(() => $t.removeClass('show'), 2500);
   }
 
-  // Verifica el estado actual del evento
+  // Verifica el estado actual del evento (abierto/cerrado)
   async function loadEventStatus() {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/missing_requests?title=eq.__SYSTEM_CLOSED__&select=id`, {
@@ -28,7 +28,6 @@ $(function() {
       const data = await res.json();
       const newState = data.length === 0;
       
-      // Si el estado cambió (de abierto a cerrado o viceversa), mostramos un aviso
       if (isAcceptingRequests !== newState) {
         isAcceptingRequests = newState;
         if (!isAcceptingRequests) showToast('🚫 El DJ ha cerrado los pedidos.');
@@ -84,7 +83,6 @@ $(function() {
   function subscribeToSettings() {
     sb.channel('public:missing_requests')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_requests' }, payload => {
-         // Al recibir CUALQUIER cambio, verificamos el estado de nuevo
          loadEventStatus();
       })
       .subscribe();
@@ -155,15 +153,21 @@ $(function() {
     else $('#emptyTip').text('Sin resultados').toggle(filtered.length === 0);
   }
 
-  $('#genres').on('click', '.genre-btn', function() { clientGenre = $(this).data('g'); renderClient(); });
+  // 🚨 AQUI ESTABA EL ERROR, AHORA YA LLAMA A renderGenres()
+  $('#genres').on('click', '.genre-btn', function() { 
+    clientGenre = $(this).data('g'); 
+    renderGenres(); // Actualiza el chip activo
+    renderClient(); // Actualiza la lista de canciones
+  });
+  
   $('#search').on('input', function() { clientQuery = $(this).val(); renderClient(); });
 
   $('#songList').on('click', '.request-btn', async function() {
     if ($(this).prop('disabled')) return;
     
     if (!isAcceptingRequests) {
-       showToast('Los pedidos están cerrados.');
-       return;
+      showToast('Los pedidos están cerrados.');
+      return;
     }
 
     const id = $(this).data('id');
